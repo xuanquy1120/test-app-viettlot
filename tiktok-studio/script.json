@@ -1,0 +1,41 @@
+{
+  "title": "Thuần Dev làm video TikTok từ đầu đến cuối bằng code",
+  "voice": "vi-VN-NamMinhNeural",
+  "rate": "+8%",
+  "pitch": "+2Hz",
+  "fps": 30,
+  "width": 1080,
+  "height": 1920,
+  "scenes": [
+    {
+      "id": "hook",
+      "badge": "DEV × TIKTOK",
+      "headline": "THUẦN DEV TỰ CODE VIDEO TIKTOK",
+      "text": "Mình là thuần dev, và cả video TikTok bạn đang xem được dựng tự động hoàn toàn bằng code."
+    },
+    {
+      "id": "pain",
+      "badge": "BÀI HỌC THẬT",
+      "headline": "CODE XONG ĐỂ XÓ → 0 NGƯỜI XEM",
+      "text": "Trước đây mình hay code app rất tâm huyết rồi để xó vì không ai biết tới. Chạy quảng cáo ngay thì dễ đốt tiền, nên cách khôn nhất là làm video ngắn kéo lượt xem tự nhiên trước."
+    },
+    {
+      "id": "demo",
+      "badge": "DEMO THỰC TẾ",
+      "headline": "VIETLOTT AI PRO • DATA & 3D",
+      "text": "Ví dụ như con web Vietlott AI Pro mình đang xây bằng React, Ant Design và Three JS này. Có đồng bộ kết quả thật, biểu đồ thống kê tần suất số nóng lạnh, và cả phòng quay ba D trực quan."
+    },
+    {
+      "id": "formula",
+      "badge": "CÔNG THỨC 3 BƯỚC",
+      "headline": "TƯ DUY DEBUG ĐỂ LÀM CONTENT",
+      "text": "Một video dễ lên xu hướng chỉ cần ba bước: ba giây đầu gây tò mò thật mạnh, phần giữa show sản phẩm thật thay vì nói suông, và cuối cùng đọc chỉ số giữ chân để tối ưu như debug code. Lưu ý là mình chỉ chia sẻ góc độ lập trình và dữ liệu nhé."
+    },
+    {
+      "id": "cta",
+      "badge": "NHẬN QUY TRÌNH",
+      "headline": "COMMENT 'CODE' ĐỂ NHẬN NGAY",
+      "text": "Bạn muốn xem cách mình tự động ghép giọng đọc, phụ đề và render ra video này không? Comment chữ code bên dưới, mình chia sẻ toàn bộ quy trình cho nhé!"
+    }
+  ]
+}

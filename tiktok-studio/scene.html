@@ -1,0 +1,1128 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=1080, initial-scale=1.0" />
+<title>TikTok Studio Renderer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@500;600;700;800;900&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 1080px;
+    height: 1920px;
+    overflow: hidden;
+    background: #060913;
+    color: #f8fafc;
+    font-family: 'Be Vietnam Pro', 'Segoe UI', system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  #stage {
+    position: relative;
+    width: 1080px;
+    height: 1920px;
+    overflow: hidden;
+    background: radial-gradient(circle at 20% 15%, #17122c 0%, #070b14 55%, #05070e 100%);
+  }
+
+  /* Animated ambient aurora */
+  .orb {
+    position: absolute;
+    border-radius: 50%;
+    filter: blur(110px);
+    opacity: 0.45;
+    will-change: transform;
+  }
+  .orb-1 { width: 680px; height: 680px; background: #be123c; top: -140px; left: -160px; }
+  .orb-2 { width: 620px; height: 620px; background: #2563eb; bottom: 260px; right: -180px; opacity: 0.35; }
+  .orb-3 { width: 520px; height: 520px; background: #d97706; top: 680px; left: -120px; opacity: 0.24; }
+
+  .bg-grid {
+    position: absolute;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(255,255,255,0.035) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255,255,255,0.035) 1px, transparent 1px);
+    background-size: 64px 64px;
+    mask-image: radial-gradient(ellipse 80% 70% at 50% 45%, black 35%, transparent 100%);
+  }
+
+  /* Top HUD */
+  .top-hud {
+    position: absolute;
+    top: 96px;
+    left: 56px;
+    right: 56px;
+    z-index: 30;
+  }
+  .progress-row {
+    display: flex;
+    gap: 10px;
+    margin-bottom: 24px;
+  }
+  .prog-track {
+    flex: 1;
+    height: 8px;
+    border-radius: 999px;
+    background: rgba(255,255,255,0.16);
+    overflow: hidden;
+  }
+  .prog-fill {
+    height: 100%;
+    width: 0%;
+    border-radius: 999px;
+    background: linear-gradient(90deg, #f43f5e, #fbbf24);
+  }
+  .hud-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .scene-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 24px;
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.72);
+    border: 1.5px solid rgba(255,255,255,0.16);
+    backdrop-filter: blur(14px);
+    font-size: 24px;
+    font-weight: 800;
+    letter-spacing: 1.5px;
+    color: #f8fafc;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.35);
+  }
+  .live-dot {
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: #f43f5e;
+    box-shadow: 0 0 16px #f43f5e;
+  }
+  .time-chip {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 24px;
+    font-weight: 700;
+    color: rgba(248,250,252,0.8);
+    background: rgba(15, 23, 42, 0.65);
+    border: 1px solid rgba(255,255,255,0.12);
+    padding: 10px 20px;
+    border-radius: 999px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Scene layer container */
+  .scene {
+    position: absolute;
+    top: 230px;
+    left: 56px;
+    right: 96px; /* leave room for TikTok right-edge icons */
+    bottom: 510px; /* leave room for captions + TikTok bottom overlay */
+    display: none;
+    flex-direction: column;
+    justify-content: center;
+    z-index: 15;
+  }
+  .scene.active { display: flex; }
+
+  /* Reusable glass card */
+  .glass {
+    background: linear-gradient(145deg, rgba(17, 25, 46, 0.84), rgba(9, 13, 25, 0.9));
+    border: 1.5px solid rgba(255,255,255,0.13);
+    border-radius: 32px;
+    box-shadow: 0 28px 70px rgba(0,0,0,0.52), inset 0 1px 0 rgba(255,255,255,0.14);
+  }
+
+  /* 3D Glossy Lottery Sphere */
+  .ball {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    font-weight: 900;
+    font-variant-numeric: tabular-nums;
+    color: #fff;
+    position: relative;
+    text-shadow: 0 3px 8px rgba(0,0,0,0.45);
+    box-shadow:
+      0 18px 34px rgba(0,0,0,0.5),
+      inset -8px -12px 20px rgba(0,0,0,0.38),
+      inset 6px 8px 18px rgba(255,255,255,0.42);
+  }
+  .ball::after {
+    content: '';
+    position: absolute;
+    top: 12%;
+    left: 18%;
+    width: 34%;
+    height: 22%;
+    border-radius: 50%;
+    background: linear-gradient(180deg, rgba(255,255,255,0.78), rgba(255,255,255,0));
+    transform: rotate(-22deg);
+  }
+  .ball-red {
+    background: radial-gradient(circle at 32% 28%, #fb7185 0%, #e11d48 45%, #881337 100%);
+  }
+  .ball-gold {
+    background: radial-gradient(circle at 32% 28%, #fde047 0%, #f59e0b 48%, #92400e 100%);
+    color: #1f1300;
+    text-shadow: 0 1px 2px rgba(255,255,255,0.45);
+  }
+  .ball-blue {
+    background: radial-gradient(circle at 32% 28%, #60a5fa 0%, #2563eb 50%, #1e3a8a 100%);
+  }
+
+  /* SCENE 1: HOOK */
+  .hook-kicker {
+    display: inline-flex;
+    align-self: flex-start;
+    padding: 12px 24px;
+    border-radius: 16px;
+    background: rgba(244, 63, 94, 0.2);
+    border: 1.5px solid rgba(251, 113, 133, 0.5);
+    color: #fda4af;
+    font-size: 28px;
+    font-weight: 800;
+    margin-bottom: 26px;
+  }
+  .hook-title {
+    font-size: 86px;
+    line-height: 1.08;
+    font-weight: 900;
+    letter-spacing: -2px;
+    margin-bottom: 34px;
+    text-shadow: 0 12px 40px rgba(0,0,0,0.6);
+  }
+  .hook-highlight {
+    display: inline-block;
+    padding: 4px 24px 10px;
+    border-radius: 22px;
+    background: linear-gradient(135deg, #e11d48, #f59e0b);
+    color: #fff;
+    margin-top: 8px;
+    box-shadow: 0 14px 40px rgba(225, 29, 72, 0.45);
+  }
+  .hook-balls {
+    display: flex;
+    gap: 18px;
+    margin: 22px 0 42px;
+    align-items: center;
+  }
+  .hook-balls .ball {
+    width: 118px;
+    height: 118px;
+    font-size: 46px;
+  }
+  .terminal-box {
+    padding: 28px 32px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 26px;
+    line-height: 1.6;
+  }
+  .term-dots {
+    display: flex;
+    gap: 10px;
+    margin-bottom: 18px;
+  }
+  .term-dot { width: 14px; height: 14px; border-radius: 50%; }
+  .cmd-line { color: #38bdf8; }
+  .cmd-ok { color: #34d399; font-weight: 700; }
+  .cmd-bar-bg {
+    height: 14px;
+    background: rgba(255,255,255,0.1);
+    border-radius: 999px;
+    overflow: hidden;
+    margin-top: 16px;
+  }
+  .cmd-bar-fill {
+    height: 100%;
+    background: linear-gradient(90deg, #10b981, #38bdf8, #fbbf24);
+    border-radius: 999px;
+    width: 0%;
+  }
+
+  /* SCENE 2: PAIN -> GROWTH */
+  .section-h {
+    font-size: 56px;
+    font-weight: 900;
+    line-height: 1.15;
+    margin-bottom: 28px;
+    letter-spacing: -1px;
+  }
+  .accent-gold { color: #fbbf24; }
+  .accent-rose { color: #fb7185; }
+  .accent-emerald { color: #34d399; }
+
+  .code-card {
+    padding: 28px 30px;
+    margin-bottom: 28px;
+  }
+  .code-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 18px;
+  }
+  .file-tab {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 24px;
+    color: #93c5fd;
+    font-weight: 700;
+  }
+  .zero-badge {
+    padding: 8px 18px;
+    border-radius: 999px;
+    background: rgba(239, 68, 68, 0.22);
+    border: 1px solid rgba(248, 113, 113, 0.55);
+    color: #fca5a5;
+    font-size: 22px;
+    font-weight: 800;
+  }
+  .code-body {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 24px;
+    line-height: 1.55;
+    color: #cbd5e1;
+    white-space: pre;
+    min-height: 170px;
+  }
+  .kw { color: #f472b6; }
+  .fn { color: #38bdf8; }
+  .str { color: #fbbf24; }
+  .cm { color: #64748b; }
+
+  .growth-card {
+    padding: 32px;
+  }
+  .growth-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    margin-bottom: 22px;
+  }
+  .metric-label { font-size: 24px; color: #94a3b8; font-weight: 700; margin-bottom: 6px; }
+  .metric-val {
+    font-size: 68px;
+    font-weight: 900;
+    font-variant-numeric: tabular-nums;
+    background: linear-gradient(90deg, #34d399, #38bdf8);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+  .organic-pill {
+    padding: 12px 22px;
+    border-radius: 16px;
+    background: rgba(16, 185, 129, 0.18);
+    border: 1.5px solid rgba(52, 211, 153, 0.5);
+    color: #6ee7b7;
+    font-size: 24px;
+    font-weight: 800;
+  }
+
+  /* SCENE 3: VIETLOTT AI PRO DEMO */
+  .app-shell {
+    padding: 32px;
+    border: 2px solid rgba(244, 63, 94, 0.35);
+    box-shadow: 0 32px 90px rgba(190, 18, 60, 0.22), inset 0 1px 0 rgba(255,255,255,0.16);
+  }
+  .app-nav {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 26px;
+  }
+  .app-brand {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+  .app-logo {
+    width: 54px;
+    height: 54px;
+    border-radius: 16px;
+    background: linear-gradient(135deg, #be123c, #f59e0b);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 30px;
+    font-weight: 900;
+    box-shadow: 0 8px 24px rgba(190,18,60,0.5);
+  }
+  .app-name { font-size: 34px; font-weight: 900; }
+  .app-sub { font-size: 20px; color: #94a3b8; font-weight: 600; }
+  .stack-row {
+    display: flex;
+    gap: 10px;
+    margin-bottom: 24px;
+    flex-wrap: wrap;
+  }
+  .tech-chip {
+    padding: 8px 18px;
+    border-radius: 12px;
+    background: rgba(255,255,255,0.08);
+    border: 1px solid rgba(255,255,255,0.14);
+    font-size: 22px;
+    font-weight: 700;
+    color: #e2e8f0;
+  }
+  .jackpot-box {
+    padding: 24px 28px;
+    border-radius: 24px;
+    background: linear-gradient(135deg, rgba(190,18,60,0.28), rgba(217,119,6,0.2));
+    border: 1.5px solid rgba(251,191,36,0.35);
+    margin-bottom: 24px;
+  }
+  .jp-label { font-size: 22px; color: #fde68a; font-weight: 800; letter-spacing: 1px; margin-bottom: 6px; }
+  .jp-value {
+    font-size: 56px;
+    font-weight: 900;
+    font-variant-numeric: tabular-nums;
+    color: #fff;
+    text-shadow: 0 4px 20px rgba(245,158,11,0.45);
+  }
+  .demo-balls {
+    display: flex;
+    justify-content: space-between;
+    margin-bottom: 26px;
+  }
+  .demo-balls .ball {
+    width: 112px;
+    height: 112px;
+    font-size: 42px;
+  }
+  .demo-grid {
+    display: grid;
+    grid-template-columns: 1.15fr 0.85fr;
+    gap: 20px;
+  }
+  .mini-panel {
+    background: rgba(6, 10, 20, 0.72);
+    border: 1px solid rgba(255,255,255,0.1);
+    border-radius: 22px;
+    padding: 20px;
+  }
+  .mini-title {
+    font-size: 22px;
+    font-weight: 800;
+    color: #cbd5e1;
+    margin-bottom: 16px;
+    display: flex;
+    justify-content: space-between;
+  }
+  .bar-chart {
+    display: flex;
+    align-items: flex-end;
+    gap: 14px;
+    height: 210px;
+    padding-top: 12px;
+  }
+  .bar-col {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    height: 100%;
+    justify-content: flex-end;
+    gap: 8px;
+  }
+  .bar-fill {
+    width: 100%;
+    border-radius: 12px 12px 4px 4px;
+    background: linear-gradient(180deg, #fbbf24 0%, #e11d48 100%);
+    min-height: 10px;
+    box-shadow: 0 0 18px rgba(244,63,94,0.35);
+  }
+  .bar-lbl {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 22px;
+    font-weight: 700;
+    color: #94a3b8;
+  }
+  #cageCanvas {
+    width: 100%;
+    height: 210px;
+    display: block;
+  }
+
+  /* SCENE 4: 3-STEP FORMULA */
+  .step-list {
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+  }
+  .step-card {
+    padding: 30px 32px;
+    display: flex;
+    align-items: center;
+    gap: 26px;
+  }
+  .step-num {
+    width: 88px;
+    height: 88px;
+    flex-shrink: 0;
+    border-radius: 24px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 38px;
+    font-weight: 900;
+    color: #fff;
+  }
+  .n1 { background: linear-gradient(135deg, #e11d48, #fb7185); box-shadow: 0 12px 30px rgba(225,29,72,0.45); }
+  .n2 { background: linear-gradient(135deg, #d97706, #fbbf24); color: #1c1917; box-shadow: 0 12px 30px rgba(217,119,6,0.45); }
+  .n3 { background: linear-gradient(135deg, #059669, #34d399); color: #052e16; box-shadow: 0 12px 30px rgba(5,150,105,0.45); }
+  .step-title { font-size: 36px; font-weight: 900; margin-bottom: 6px; }
+  .step-desc { font-size: 26px; color: #cbd5e1; line-height: 1.35; font-weight: 500; }
+  .disclaimer {
+    margin-top: 26px;
+    padding: 18px 26px;
+    border-radius: 18px;
+    background: rgba(56, 189, 248, 0.14);
+    border: 1.5px solid rgba(56, 189, 248, 0.4);
+    color: #bae6fd;
+    font-size: 24px;
+    font-weight: 700;
+    text-align: center;
+  }
+
+  /* SCENE 5: CTA */
+  .cta-wrap {
+    text-align: center;
+    align-items: center;
+  }
+  .cta-headline {
+    font-size: 72px;
+    font-weight: 900;
+    line-height: 1.12;
+    margin-bottom: 34px;
+  }
+  .cta-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 18px;
+    padding: 30px 54px;
+    border-radius: 999px;
+    background: linear-gradient(135deg, #e11d48, #f59e0b);
+    font-size: 46px;
+    font-weight: 900;
+    color: #fff;
+    box-shadow: 0 22px 60px rgba(225, 29, 72, 0.55), 0 0 0 8px rgba(251, 191, 36, 0.22);
+    margin-bottom: 42px;
+  }
+  .comment-stack {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+    align-items: flex-start;
+  }
+  .cmt-bubble {
+    padding: 22px 28px;
+    border-radius: 24px;
+    background: rgba(15, 23, 42, 0.86);
+    border: 1.5px solid rgba(255,255,255,0.16);
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    width: 88%;
+  }
+  .cmt-av {
+    width: 56px;
+    height: 56px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 900;
+    font-size: 24px;
+    flex-shrink: 0;
+  }
+  .cmt-user { font-size: 22px; color: #94a3b8; font-weight: 700; text-align: left; }
+  .cmt-text { font-size: 30px; color: #f8fafc; font-weight: 800; text-align: left; }
+
+  /* Right-side arrow pointing to TikTok comment icon */
+  #ctaArrow {
+    position: absolute;
+    right: 26px;
+    top: 1020px;
+    z-index: 35;
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+  }
+  .arrow-badge {
+    background: #fbbf24;
+    color: #111827;
+    font-size: 22px;
+    font-weight: 900;
+    padding: 8px 16px;
+    border-radius: 12px;
+    box-shadow: 0 8px 24px rgba(251,191,36,0.5);
+  }
+
+  /* TIKTOK KARAOKE CAPTIONS (Safe zone above bottom UI) */
+  #captionWrap {
+    position: absolute;
+    left: 44px;
+    right: 112px;
+    bottom: 295px;
+    z-index: 40;
+    display: flex;
+    justify-content: center;
+    pointer-events: none;
+  }
+  #captionBox {
+    display: inline-flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: center;
+    gap: 12px 16px;
+    padding: 20px 30px;
+    border-radius: 26px;
+    background: rgba(6, 9, 19, 0.82);
+    border: 2px solid rgba(255,255,255,0.16);
+    box-shadow: 0 18px 46px rgba(0,0,0,0.65);
+    max-width: 920px;
+    min-height: 92px;
+  }
+  .cap-word {
+    font-size: 50px;
+    font-weight: 900;
+    line-height: 1.15;
+    color: #f8fafc;
+    text-shadow: 0 4px 12px rgba(0,0,0,0.9);
+    display: inline-block;
+    transform-origin: center bottom;
+  }
+  .cap-word.active {
+    color: #fbbf24;
+    transform: scale(1.13);
+    text-shadow: 0 0 24px rgba(251,191,36,0.65), 0 4px 12px rgba(0,0,0,0.95);
+  }
+  .cap-word.spoken {
+    color: #e2e8f0;
+  }
+
+  /* Subtle bottom watermark */
+  .watermark {
+    position: absolute;
+    bottom: 120px;
+    left: 56px;
+    z-index: 25;
+    font-size: 24px;
+    font-weight: 700;
+    color: rgba(248,250,252,0.5);
+    letter-spacing: 0.5px;
+  }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div class="orb orb-1" id="orb1"></div>
+  <div class="orb orb-2" id="orb2"></div>
+  <div class="orb orb-3" id="orb3"></div>
+  <div class="bg-grid"></div>
+
+  <!-- Top Progress + Badge -->
+  <div class="top-hud">
+    <div class="progress-row" id="progressRow"></div>
+    <div class="hud-meta">
+      <div class="scene-pill">
+        <span class="live-dot" id="liveDot"></span>
+        <span id="sceneBadge">DEV × TIKTOK</span>
+      </div>
+      <div class="time-chip" id="timeChip">00:00 / 00:35</div>
+    </div>
+  </div>
+
+  <!-- SCENE 1: HOOK -->
+  <section class="scene" id="scene-hook">
+    <div class="hook-kicker" id="hkKicker">⚡ 100% CODE-GENERATED TIKTOK</div>
+    <h1 class="hook-title" id="hkTitle">
+      THUẦN DEV<br />
+      TỰ CODE VIDEO<br />
+      <span class="hook-highlight">TIKTOK TỪ A→Z</span>
+    </h1>
+    <div class="hook-balls" id="hkBalls">
+      <div class="ball ball-red">07</div>
+      <div class="ball ball-red">19</div>
+      <div class="ball ball-red">28</div>
+      <div class="ball ball-red">36</div>
+      <div class="ball ball-red">42</div>
+      <div class="ball ball-gold">55</div>
+    </div>
+    <div class="glass terminal-box" id="hkTerm">
+      <div class="term-dots">
+        <span class="term-dot" style="background:#ef4444"></span>
+        <span class="term-dot" style="background:#f59e0b"></span>
+        <span class="term-dot" style="background:#10b981"></span>
+      </div>
+      <div class="cmd-line">$ node tiktok-studio/render_video.mjs</div>
+      <div class="cmd-ok" id="hkTermStatus">✓ AI Voiceover + Captions + 1080×1920 30fps</div>
+      <div class="cmd-bar-bg"><div class="cmd-bar-fill" id="hkBar"></div></div>
+    </div>
+  </section>
+
+  <!-- SCENE 2: PAIN -> ORGANIC GROWTH -->
+  <section class="scene" id="scene-pain">
+    <h2 class="section-h">
+      Code xong để xó → <span class="accent-rose">0 User</span><br />
+      Kéo <span class="accent-emerald">Organic</span> trước khi chạy Ads
+    </h2>
+    <div class="glass code-card" id="painCodeCard">
+      <div class="code-head">
+        <span class="file-tab">AnalyticsAIPredictTab.jsx</span>
+        <span class="zero-badge" id="zeroBadge">👀 0 người biết</span>
+      </div>
+      <div class="code-body" id="painCodeText"></div>
+    </div>
+    <div class="glass growth-card" id="painGrowthCard">
+      <div class="growth-top">
+        <div>
+          <div class="metric-label">ORGANIC TIKTOK VIEWS</div>
+          <div class="metric-val" id="viewsCounter">210</div>
+        </div>
+        <div class="organic-pill">0đ TIỀN ADS</div>
+      </div>
+      <svg viewBox="0 0 840 200" width="100%" height="200">
+        <defs>
+          <linearGradient id="gLine" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0%" stop-color="#f43f5e" />
+            <stop offset="50%" stop-color="#fbbf24" />
+            <stop offset="100%" stop-color="#34d399" />
+          </linearGradient>
+          <linearGradient id="gArea" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="rgba(52,211,153,0.38)" />
+            <stop offset="100%" stop-color="rgba(52,211,153,0)" />
+          </linearGradient>
+        </defs>
+        <path id="growthArea" d="M 10 185 L 10 185" fill="url(#gArea)" />
+        <path id="growthPath" d="M 10 185" fill="none" stroke="url(#gLine)" stroke-width="9" stroke-linecap="round" />
+        <circle id="growthDot" cx="10" cy="185" r="13" fill="#34d399" stroke="#ffffff" stroke-width="4" />
+      </svg>
+    </div>
+  </section>
+
+  <!-- SCENE 3: DEMO VIETLOTT AI PRO -->
+  <section class="scene" id="scene-demo">
+    <div class="glass app-shell" id="demoShell">
+      <div class="app-nav">
+        <div class="app-brand">
+          <div class="app-logo">V</div>
+          <div>
+            <div class="app-name">Vietlott AI Pro</div>
+            <div class="app-sub">Thống kê dữ liệu &amp; Studio 3D</div>
+          </div>
+        </div>
+        <span class="organic-pill" style="font-size:20px;padding:8px 16px;">● LIVE SYNC</span>
+      </div>
+      <div class="stack-row">
+        <span class="tech-chip">⚛️ React 18</span>
+        <span class="tech-chip">🎨 Ant Design 5</span>
+        <span class="tech-chip">🧊 Three.js 3D</span>
+        <span class="tech-chip">🍃 MongoDB</span>
+      </div>
+      <div class="jackpot-box">
+        <div class="jp-label">JACKPOT POWER 6/55 (DATA MẪU)</div>
+        <div class="jp-value" id="jpCounter">48.520.000.000 ₫</div>
+      </div>
+      <div class="demo-balls" id="demoBalls">
+        <div class="ball ball-red">03</div>
+        <div class="ball ball-red">14</div>
+        <div class="ball ball-red">22</div>
+        <div class="ball ball-red">31</div>
+        <div class="ball ball-red">45</div>
+        <div class="ball ball-gold">52</div>
+      </div>
+      <div class="demo-grid">
+        <div class="mini-panel">
+          <div class="mini-title">
+            <span>📊 Tần suất Nóng/Lạnh</span>
+            <span style="color:#fbbf24">1.000 kỳ</span>
+          </div>
+          <div class="bar-chart" id="freqChart">
+            <div class="bar-col"><div class="bar-fill" data-h="76"></div><span class="bar-lbl">07</span></div>
+            <div class="bar-col"><div class="bar-fill" data-h="94"></div><span class="bar-lbl">19</span></div>
+            <div class="bar-col"><div class="bar-fill" data-h="62"></div><span class="bar-lbl">28</span></div>
+            <div class="bar-col"><div class="bar-fill" data-h="88"></div><span class="bar-lbl">36</span></div>
+            <div class="bar-col"><div class="bar-fill" data-h="52"></div><span class="bar-lbl">42</span></div>
+            <div class="bar-col"><div class="bar-fill" data-h="81"></div><span class="bar-lbl">55</span></div>
+          </div>
+        </div>
+        <div class="mini-panel">
+          <div class="mini-title">
+            <span>🧊 Studio 3D</span>
+            <span style="color:#38bdf8">60 FPS</span>
+          </div>
+          <canvas id="cageCanvas" width="320" height="220"></canvas>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SCENE 4: 3-STEP FORMULA -->
+  <section class="scene" id="scene-formula">
+    <h2 class="section-h">
+      Công thức <span class="accent-gold">3 Bước</span><br />
+      làm Content như <span class="accent-emerald">Debug Code</span>
+    </h2>
+    <div class="step-list">
+      <div class="glass step-card" id="stCard1">
+        <div class="step-num n1">01</div>
+        <div>
+          <div class="step-title">Hook 3 giây cực mạnh</div>
+          <div class="step-desc">Đánh thẳng tò mò hoặc nỗi đau thật để giữ người xem ở lại.</div>
+        </div>
+      </div>
+      <div class="glass step-card" id="stCard2">
+        <div class="step-num n2">02</div>
+        <div>
+          <div class="step-title">Show sản phẩm thật</div>
+          <div class="step-desc">Demo trực quan UI, biểu đồ &amp; code chạy — cắt nhịp 2–3 giây.</div>
+        </div>
+      </div>
+      <div class="glass step-card" id="stCard3">
+        <div class="step-num n3">03</div>
+        <div>
+          <div class="step-title">Đọc data &amp; Tối ưu</div>
+          <div class="step-desc">Xem tỉ lệ giữ chân trên TikTok Studio để fix Hook như fix bug.</div>
+        </div>
+      </div>
+    </div>
+    <div class="disclaimer" id="stDisclaimer">
+      🛡️ Góc độ Lập trình &amp; Phân tích dữ liệu — Không cổ súy cá cược
+    </div>
+  </section>
+
+  <!-- SCENE 5: CTA -->
+  <section class="scene cta-wrap" id="scene-cta">
+    <h2 class="cta-headline" id="ctaHead">
+      Muốn nhận full<br />
+      <span class="accent-gold">Source &amp; Quy trình</span><br />
+      dựng video bằng Code?
+    </h2>
+    <div class="cta-btn" id="ctaBtn">💬 COMMENT "CODE"</div>
+    <div class="comment-stack">
+      <div class="cmt-bubble" id="cmt1">
+        <div class="cmt-av" style="background:linear-gradient(135deg,#3b82f6,#06b6d4)">M</div>
+        <div>
+          <div class="cmt-user">@minh.fullstack</div>
+          <div class="cmt-text">CODE bro ơi! Quá xịn luôn 🔥</div>
+        </div>
+      </div>
+      <div class="cmt-bubble" id="cmt2">
+        <div class="cmt-av" style="background:linear-gradient(135deg,#ec4899,#f43f5e)">L</div>
+        <div>
+          <div class="cmt-user">@linh_dev</div>
+          <div class="cmt-text">CODE — gửi mình xin pipeline với!</div>
+        </div>
+      </div>
+      <div class="cmt-bubble" id="cmt3">
+        <div class="cmt-av" style="background:linear-gradient(135deg,#10b981,#f59e0b)">T</div>
+        <div>
+          <div class="cmt-user">@tuan.builder</div>
+          <div class="cmt-text">CODE nhé, thuần dev rất cần luôn 🙌</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Right-side arrow during CTA -->
+  <div id="ctaArrow">
+    <div class="arrow-badge">COMMENT</div>
+    <svg width="64" height="64" viewBox="0 0 64 64">
+      <path d="M12 32 H48 M34 18 L50 32 L34 46" fill="none" stroke="#fbbf24" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" />
+    </svg>
+  </div>
+
+  <!-- Dynamic TikTok Karaoke Captions -->
+  <div id="captionWrap">
+    <div id="captionBox"></div>
+  </div>
+
+  <div class="watermark">⚡ Vietlott AI Pro • Code-to-TikTok Studio</div>
+</div>
+
+<script>
+  let TL = null;
+
+  function clamp(v, min = 0, max = 1) { return Math.max(min, Math.min(max, v)); }
+  function easeOutCubic(x) { const t = clamp(x); return 1 - Math.pow(1 - t, 3); }
+  function easeOutBack(x) {
+    const t = clamp(x);
+    const c1 = 1.70158;
+    const c3 = c1 + 1;
+    return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
+  }
+  function fmtTime(s) {
+    const m = Math.floor(s / 60);
+    const sec = Math.floor(s % 60);
+    return `${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}`;
+  }
+  function fmtVND(num) {
+    return Math.round(num).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.') + ' ₫';
+  }
+
+  const CODE_SNIPPET = [
+    `<span class="kw">const</span> <span class="fn">runAnalytics</span> = <span class="kw">async</span> (draws) => {`,
+    `  <span class="kw">const</span> freq = <span class="fn">calcHotCold</span>(draws);`,
+    `  <span class="kw">return</span> <span class="fn">render3DStudio</span>({ freq, mode: <span class="str">'pro'</span> });`,
+    `}; <span class="cm">// Code đẹp nhưng chưa ai biết 😅</span>`
+  ].join('\n');
+
+  function draw3DCage(t) {
+    const canvas = document.getElementById('cageCanvas');
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    const w = canvas.width, h = canvas.height;
+    ctx.clearRect(0, 0, w, h);
+    const cx = w / 2, cy = h / 2, R = 84;
+
+    // Outer glow
+    const grd = ctx.createRadialGradient(cx, cy, 10, cx, cy, R + 22);
+    grd.addColorStop(0, 'rgba(56, 189, 248, 0.22)');
+    grd.addColorStop(1, 'rgba(56, 189, 248, 0)');
+    ctx.fillStyle = grd;
+    ctx.beginPath();
+    ctx.arc(cx, cy, R + 22, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Rotating wireframe rings
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.45)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(cx, cy, R, 0, Math.PI * 2);
+    ctx.stroke();
+
+    for (let i = 0; i < 4; i++) {
+      const ang = t * 1.4 + (i * Math.PI) / 4;
+      const rx = Math.abs(Math.cos(ang)) * R;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, Math.max(4, rx), R, 0, 0, Math.PI * 2);
+      ctx.strokeStyle = i % 2 === 0 ? 'rgba(56,189,248,0.45)' : 'rgba(244,63,94,0.35)';
+      ctx.stroke();
+    }
+
+    // Swirling 3D balls inside the cage
+    const balls = [
+      { a: 0.4, sp: 3.1, rad: 44, col: '#f43f5e' },
+      { a: 1.7, sp: 2.6, rad: 56, col: '#fbbf24' },
+      { a: 3.0, sp: 3.5, rad: 38, col: '#38bdf8' },
+      { a: 4.3, sp: 2.9, rad: 52, col: '#34d399' },
+      { a: 5.5, sp: 3.3, rad: 46, col: '#fb7185' }
+    ];
+    balls.forEach((b, idx) => {
+      const th = b.a + t * b.sp;
+      const bx = cx + Math.cos(th) * b.rad;
+      const by = cy + Math.sin(th * 1.3 + idx) * (b.rad * 0.72);
+      const sz = 11 + 3 * Math.sin(th);
+      const bg = ctx.createRadialGradient(bx - 3, by - 3, 2, bx, by, sz);
+      bg.addColorStop(0, '#ffffff');
+      bg.addColorStop(0.35, b.col);
+      bg.addColorStop(1, '#0f172a');
+      ctx.fillStyle = bg;
+      ctx.beginPath();
+      ctx.arc(bx, by, sz, 0, Math.PI * 2);
+      ctx.fill();
+    });
+  }
+
+  window.initVideo = function(timeline) {
+    TL = timeline;
+    const row = document.getElementById('progressRow');
+    row.innerHTML = '';
+    TL.scenes.forEach((s, idx) => {
+      const track = document.createElement('div');
+      track.className = 'prog-track';
+      const fill = document.createElement('div');
+      fill.className = 'prog-fill';
+      fill.id = `prog-${idx}`;
+      track.appendChild(fill);
+      row.appendChild(track);
+    });
+    window.setTime(0);
+  };
+
+  window.setTime = function(t) {
+    if (!TL) return;
+
+    // Ambient orb motion
+    document.getElementById('orb1').style.transform = `translate(${Math.sin(t * 0.6) * 45}px, ${Math.cos(t * 0.5) * 35}px)`;
+    document.getElementById('orb2').style.transform = `translate(${Math.cos(t * 0.55) * 40}px, ${Math.sin(t * 0.45) * 45}px)`;
+    document.getElementById('orb3').style.transform = `translate(${Math.sin(t * 0.4) * 35}px, ${Math.cos(t * 0.65) * 30}px)`;
+
+    // Live dot pulse
+    document.getElementById('liveDot').style.opacity = (0.55 + 0.45 * Math.sin(t * 7)).toFixed(2);
+    document.getElementById('timeChip').textContent = `${fmtTime(t)} / ${fmtTime(TL.totalDuration)}`;
+
+    // Find active scene
+    let activeIdx = TL.scenes.length - 1;
+    for (let i = 0; i < TL.scenes.length; i++) {
+      if (t >= TL.scenes[i].start && t < TL.scenes[i].end) {
+        activeIdx = i;
+        break;
+      }
+      if (t < TL.scenes[0].start) { activeIdx = 0; break; }
+    }
+    const sc = TL.scenes[activeIdx];
+    const localT = Math.max(0, t - sc.start);
+    const scDur = Math.max(0.001, sc.end - sc.start);
+    const scP = clamp(localT / scDur);
+
+    document.getElementById('sceneBadge').textContent = sc.badge;
+
+    // Update top progress segments
+    TL.scenes.forEach((s, idx) => {
+      const el = document.getElementById(`prog-${idx}`);
+      if (!el) return;
+      if (idx < activeIdx) el.style.width = '100%';
+      else if (idx > activeIdx) el.style.width = '0%';
+      else el.style.width = `${(scP * 100).toFixed(1)}%`;
+    });
+
+    // Toggle active scene section
+    document.querySelectorAll('.scene').forEach((sec) => sec.classList.remove('active'));
+    const curSec = document.getElementById(`scene-${sc.id}`);
+    if (curSec) {
+      curSec.classList.add('active');
+      const enter = easeOutCubic(localT / 0.35);
+      curSec.style.opacity = enter.toFixed(3);
+      curSec.style.transform = `translateY(${((1 - enter) * 28).toFixed(1)}px)`;
+    }
+
+    // Per-scene rich animations
+    document.getElementById('ctaArrow').style.display = 'none';
+
+    if (sc.id === 'hook') {
+      const balls = document.querySelectorAll('#hkBalls .ball');
+      balls.forEach((b, idx) => {
+        const pop = easeOutBack((localT - 0.15 - idx * 0.08) / 0.42);
+        const bob = Math.sin(t * 4.5 + idx * 0.9) * 8;
+        b.style.transform = `scale(${Math.max(0, pop).toFixed(3)}) translateY(${bob.toFixed(1)}px)`;
+      });
+      const barP = easeOutCubic((localT - 0.3) / (scDur * 0.75));
+      document.getElementById('hkBar').style.width = `${(barP * 100).toFixed(1)}%`;
+    }
+
+    if (sc.id === 'pain') {
+      // Typing code effect
+      const plainLen = Math.floor(easeOutCubic(localT / 2.2) * CODE_SNIPPET.length);
+      // Avoid cutting inside HTML tags
+      let cut = CODE_SNIPPET.slice(0, plainLen);
+      const lastLt = cut.lastIndexOf('<');
+      const lastGt = cut.lastIndexOf('>');
+      if (lastLt > lastGt) cut = cut.slice(0, lastLt);
+      document.getElementById('painCodeText').innerHTML = cut + (Math.floor(t * 4) % 2 === 0 ? '▌' : '');
+
+      // Growth curve animation starting after 1.6s
+      const gp = easeOutCubic((localT - 1.4) / Math.max(1.5, scDur - 2.0));
+      const views = Math.round(210 + gp * 18190);
+      document.getElementById('viewsCounter').textContent = views >= 1000
+        ? (views / 1000).toFixed(1) + 'K'
+        : String(views);
+
+      // Build smooth exponential SVG polyline up to gp
+      const pts = [];
+      const steps = 28;
+      const maxX = 10 + gp * 810;
+      for (let i = 0; i <= steps; i++) {
+        const frac = (i / steps) * gp;
+        const x = 10 + frac * 810;
+        const y = 185 - Math.pow(frac, 1.85) * 165 - Math.sin(frac * 14) * 5 * frac;
+        pts.push([x, clamp(y, 16, 188)]);
+      }
+      if (pts.length > 1) {
+        const dLine = 'M ' + pts.map(p => `${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join(' L ');
+        const last = pts[pts.length - 1];
+        const dArea = `${dLine} L ${last[0].toFixed(1)} 190 L 10 190 Z`;
+        document.getElementById('growthPath').setAttribute('d', dLine);
+        document.getElementById('growthArea').setAttribute('d', dArea);
+        document.getElementById('growthDot').setAttribute('cx', last[0].toFixed(1));
+        document.getElementById('growthDot').setAttribute('cy', last[1].toFixed(1));
+      }
+    }
+
+    if (sc.id === 'demo') {
+      // Animated Jackpot counter
+      const jpP = easeOutCubic(localT / 1.8);
+      document.getElementById('jpCounter').textContent = fmtVND(12000000000 + jpP * 36520000000);
+
+      // Bouncing Power 6/55 balls
+      const dBalls = document.querySelectorAll('#demoBalls .ball');
+      dBalls.forEach((b, idx) => {
+        const pop = easeOutBack((localT - 0.25 - idx * 0.09) / 0.4);
+        const bob = Math.sin(t * 4.2 + idx) * 6;
+        b.style.transform = `scale(${Math.max(0, pop).toFixed(3)}) translateY(${bob.toFixed(1)}px)`;
+      });
+
+      // Rising frequency bars
+      const bars = document.querySelectorAll('#freqChart .bar-fill');
+      bars.forEach((bar, idx) => {
+        const target = parseFloat(bar.dataset.h);
+        const bp = easeOutCubic((localT - 0.6 - idx * 0.1) / 0.9);
+        const pulse = Math.sin(t * 3.2 + idx) * 3;
+        bar.style.height = `${Math.max(8, target * bp + pulse * bp).toFixed(1)}%`;
+      });
+
+      // 3D Cage canvas
+      draw3DCage(t);
+    }
+
+    if (sc.id === 'formula') {
+      ['stCard1', 'stCard2', 'stCard3'].forEach((id, idx) => {
+        const el = document.getElementById(id);
+        const delay = 0.2 + idx * 1.45;
+        const p = easeOutBack((localT - delay) / 0.5);
+        el.style.opacity = clamp((localT - delay) / 0.25).toFixed(3);
+        el.style.transform = `translateX(${((1 - clamp(p, 0, 1.05)) * -70).toFixed(1)}px) scale(${(0.92 + 0.08 * clamp(p, 0, 1)).toFixed(3)})`;
+      });
+      const discP = easeOutCubic((localT - 4.6) / 0.5);
+      const disc = document.getElementById('stDisclaimer');
+      disc.style.opacity = discP.toFixed(3);
+      disc.style.transform = `translateY(${((1 - discP) * 20).toFixed(1)}px)`;
+    }
+
+    if (sc.id === 'cta') {
+      const pulse = 1 + 0.045 * Math.sin(t * 7.5);
+      document.getElementById('ctaBtn').style.transform = `scale(${pulse.toFixed(3)})`;
+      ['cmt1', 'cmt2', 'cmt3'].forEach((id, idx) => {
+        const el = document.getElementById(id);
+        const delay = 0.35 + idx * 0.55;
+        const p = easeOutBack((localT - delay) / 0.45);
+        el.style.opacity = clamp((localT - delay) / 0.2).toFixed(3);
+        el.style.transform = `translateY(${((1 - clamp(p, 0, 1.04)) * 36).toFixed(1)}px)`;
+      });
+      const arrow = document.getElementById('ctaArrow');
+      arrow.style.display = 'flex';
+      arrow.style.transform = `translateX(${(Math.sin(t * 8) * 10).toFixed(1)}px)`;
+    }
+
+    // Dynamic Karaoke Captions
+    const capBox = document.getElementById('captionBox');
+    let activeChunk = null;
+    for (const ch of TL.chunks) {
+      if (t >= ch.start - 0.08 && t <= ch.end + 0.22) {
+        activeChunk = ch;
+        break;
+      }
+    }
+    if (!activeChunk) {
+      capBox.style.opacity = '0';
+    } else {
+      capBox.style.opacity = '1';
+      capBox.innerHTML = activeChunk.words.map((w) => {
+        let cls = 'cap-word';
+        if (t >= w.start - 0.03 && t <= w.end + 0.06) cls += ' active';
+        else if (t > w.end + 0.06) cls += ' spoken';
+        return `<span class="${cls}">${w.text}</span>`;
+      }).join('');
+    }
+  };
+</script>
+</body>
+</html>
